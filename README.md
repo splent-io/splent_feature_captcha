@@ -8,7 +8,7 @@ for whichever provider the product installs:
 
 | Provider | What the visitor sees |
 |---|---|
-| `splent_feature_captcha_image` | An image of a few characters, drawn by the product itself, with no keys and no third party |
+| `splent_feature_captcha_image` | An image of a few characters, drawn by the product itself, with no keys and no third party, or a few digits read out for whoever cannot see it |
 | `splent_feature_recaptcha` | Google reCAPTCHA v2 |
 | `splent_feature_cloudflare` | Cloudflare Turnstile |
 
