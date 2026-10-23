@@ -13,7 +13,11 @@ from markupsafe import Markup
 from splent_framework.db import db
 from splent_framework.services.service_locator import get_all_services
 from splent_io.splent_feature_captcha import signals as captcha_signals
-from splent_io.splent_feature_captcha.services import SERVICE_NAME, CaptchaService
+from splent_io.splent_feature_captcha.services import (
+    SERVICE_NAME,
+    CaptchaService,
+    report_forms,
+)
 
 EMAIL = "ada@example.com"
 PASSWORD = "analytical-engine"
@@ -74,6 +78,11 @@ def test_the_reset_check_listens_to_reset_submitting(test_app):
     assert captcha_signals.check_reset in list(
         signals.reset_submitting.receivers_for(None)
     )
+
+
+def test_the_first_request_reports_the_forms_the_product_lacks(test_app):
+    """Only then has every feature loaded and defined its signals."""
+    assert report_forms in test_app.before_request_funcs.get(None, [])
 
 
 # ── The sign-up ─────────────────────────────────────────────────────────────

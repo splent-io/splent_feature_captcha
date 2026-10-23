@@ -41,7 +41,15 @@ and its check never runs.
 | Comments (`comments`) | `comment` | The form calls `captcha_widget()` | `comment-submitting` |
 | Careers (`careers`) | `careers` | The form calls `captcha_widget()` | `careers-submitting` |
 
-The default is the sign-up alone, the form bots fill in most.
+The default is the sign-up alone, the form bots fill in most. A product
+without a sign-up names its forms. A cms whose provider checked the
+contact, comment and careers forms on its own, before this feature
+existed, keeps them protected with:
+
+```toml
+[tool.splent.config]
+CAPTCHA_PROTECTED_FORMS = ["contact", "comment", "careers"]
+```
 
 ```toml
 [tool.splent.config]
@@ -64,12 +72,18 @@ the slot:
   `auth.login.form_fields`, which no released auth does yet. Until then
   naming `login` protects nothing.
 
-An older form draws no widget and goes through unchecked, with nothing in
-the log, since nothing is ever asked of this feature.
+An older form draws no widget and goes through unchecked, since it never
+asks this feature anything. The log says so on the first request, once
+every feature has loaded:
+
+| What the setting names | The log |
+|---|---|
+| A form whose `*-submitting` nothing in the product sends, next to others it does | A warning naming the form and its signal |
+| Only such forms, the default in a product without a sign-up included | An error, "captcha protects no form", naming the forms the product has |
+| A name the feature does not know | A warning when the product starts. The name is kept |
 
 Blank means the default, since a captcha installed to protect nothing is
-more likely a typo than a wish. A name the feature does not know is kept,
-and the log says so when the product starts.
+more likely a typo than a wish.
 
 ## Draw it on a form of your own
 
@@ -180,7 +194,9 @@ splent feature:add splent_feature_captcha_image
 A provider imports `captcha` as it loads, so list `captcha` before it, or
 give the model a constraint such as `captcha_image => captcha`, which puts
 `captcha` first in the load order. Add both in the same change, with a
-provider recent enough to register through captcha (see above).
+provider recent enough to register through captcha (see above), and set
+`CAPTCHA_PROTECTED_FORMS` in that change too when the product has no
+sign-up.
 
 ## Develop
 

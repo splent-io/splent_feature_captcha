@@ -80,5 +80,8 @@ routes    = true
 # The forms whose submissions are checked, by the name of their signal:
 # signup, login, reset, contact, comment and careers. A form left out goes
 # through without an answer, and its widget is not drawn, the comment
-# thread's included. Blank means the sign-up alone.
+# thread's included. Blank means the sign-up alone. A product without a
+# sign-up names its forms: on the first request the log says which forms
+# named here the product does not have, and when that leaves none, says
+# captcha protects nothing.
 CAPTCHA_PROTECTED_FORMS = ["signup"]

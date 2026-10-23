@@ -7,6 +7,7 @@ from splent_io.splent_feature_captcha.services import (
     CaptchaService,
     accept_provider,
     older_provider,
+    report_forms,
     script_markup,
     wanted_here,
     widget_markup,
@@ -33,10 +34,14 @@ def register_captcha_provider(app, provider):
 
 
 def init_feature(app):
-    # Nothing to register here: config.py puts CAPTCHA_PROTECTED_FORMS in
-    # app.config, signals.py and hooks.py wire the forms, and the provider
-    # the product installs registers itself with register_captcha_provider.
-    pass
+    # config.py puts CAPTCHA_PROTECTED_FORMS in app.config, signals.py and
+    # hooks.py wire the forms, and the provider the product installs
+    # registers itself with register_captcha_provider.
+    #
+    # Whether the product has the forms the setting names is only known once
+    # every feature has loaded and defined its signals, so the first request
+    # asks, and the log says which ones never ask for an answer.
+    app.before_request(report_forms)
 
 
 def inject_context_vars(app):

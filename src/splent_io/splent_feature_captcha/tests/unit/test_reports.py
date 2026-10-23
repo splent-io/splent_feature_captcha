@@ -1,8 +1,9 @@
-"""What captcha does with a provider from before it, and what it says in
-the log.
+"""What captcha says in the log when the product cannot be protected as it
+asks: a provider from before captcha, and forms the product does not have.
 
-It does not stop the app. It used to make every protected form answer 500:
-captcha asked the class for a token_from it does not have.
+Neither stops the app. Both used to go unnoticed: a provider from before
+captcha made every protected form answer 500, and a form the product does
+not have was left unchecked with nothing in the log.
 """
 
 import logging
@@ -12,12 +13,13 @@ from flask import Flask
 from markupsafe import Markup
 
 from splent_framework.services.service_locator import register_service
-from splent_io.splent_feature_captcha import inject_context_vars, signals
+from splent_io.splent_feature_captcha import inject_context_vars, services, signals
 from splent_io.splent_feature_captcha.hooks import signup_captcha
 from splent_io.splent_feature_captcha.services import (
     KNOWN_FORMS,
     SERVICE_NAME,
     captcha_provider,
+    report_forms,
 )
 
 
@@ -96,3 +98,94 @@ def test_the_log_says_once_which_provider_to_upgrade(older, caplog):
     assert "BeforeCaptcha" in caplog.text
     assert "captcha_image 0.1, cloudflare 0.2 or recaptcha 0.3" in caplog.text
     assert "has no provider" not in caplog.text
+
+
+# ── Forms the product does not have ─────────────────────────────────────────
+
+
+@pytest.fixture
+def product(monkeypatch):
+    """A product whose installed features send the signals of ``forms``."""
+
+    def make(protected, forms):
+        monkeypatch.setattr(
+            services,
+            "get_signal",
+            lambda name: (
+                object() if name.removesuffix("-submitting") in forms else None
+            ),
+        )
+        app = Flask(__name__)
+        app.config["CAPTCHA_PROTECTED_FORMS"] = list(protected)
+        return app
+
+    return make
+
+
+def _report(app):
+    with app.test_request_context():
+        report_forms()
+
+
+def test_nothing_is_said_when_every_form_named_is_there(product, caplog):
+    app = product(["signup", "reset"], {"signup", "reset", "contact"})
+
+    with caplog.at_level(logging.WARNING):
+        _report(app)
+
+    assert caplog.text == ""
+
+
+def test_a_form_the_product_lacks_is_named(product, caplog):
+    """A reset older than the one that sends reset-submitting, say."""
+    app = product(["signup", "reset"], {"signup"})
+
+    with caplog.at_level(logging.WARNING):
+        _report(app)
+
+    assert "names reset, but nothing in this product sends reset-submitting" in (
+        caplog.text
+    )
+    assert "protects no form" not in caplog.text
+
+
+def test_protecting_no_form_is_an_error_that_names_the_forms_there(product, caplog):
+    """A cms with contact, comments and careers and no sign-up, that kept
+    captcha's default when its provider stopped checking those forms."""
+    app = product(["signup"], {"contact", "comment", "careers"})
+
+    with caplog.at_level(logging.ERROR):
+        _report(app)
+
+    assert "captcha protects no form" in caplog.text
+    assert "signup-submitting" in caplog.text
+    assert "contact, comment, careers" in caplog.text
+
+
+def test_a_product_with_no_form_to_protect_is_told_so(product, caplog):
+    app = product(["signup"], set())
+
+    with caplog.at_level(logging.ERROR):
+        _report(app)
+
+    assert "no form it can protect" in caplog.text
+
+
+def test_the_report_is_made_once(product, caplog):
+    app = product(["signup"], set())
+
+    with caplog.at_level(logging.ERROR):
+        _report(app)
+        _report(app)
+
+    assert caplog.text.count("captcha protects no form") == 1
+
+
+def test_a_name_captcha_does_not_know_is_left_to_config(product, caplog):
+    """config.py already warns about it when the product starts."""
+    app = product(["signup", "newsletter"], {"signup"})
+
+    with caplog.at_level(logging.WARNING):
+        _report(app)
+
+    assert caplog.text == ""

@@ -24,6 +24,7 @@ from splent_framework.services.service_locator import (
     get_all_services,
     get_service_class,
 )
+from splent_framework.signals.registry import get_signal
 
 logger = logging.getLogger(__name__)
 
@@ -225,6 +226,59 @@ def protected_forms() -> tuple[str, ...]:
 
 def is_protected(form: str) -> bool:
     return form in protected_forms()
+
+
+def in_product(form: str) -> bool:
+    """Whether some installed feature sends the form's submitting signal.
+
+    A form whose feature is not installed, or whose release predates the
+    signal, never asks captcha anything, so naming it protects nothing.
+    """
+    return get_signal(f"{form}-submitting") is not None
+
+
+def report_forms() -> None:
+    """Say once, in the log, when CAPTCHA_PROTECTED_FORMS names a form this
+    product does not have, since nothing else would: such a form never asks
+    captcha anything. An error when that leaves no form protected, naming
+    the ones the product has, which is what a product that kept captcha's
+    default without a sign-up sees (a cms that protected its contact form
+    through its provider before captcha existed).
+
+    Run on the first request, once every feature has loaded and defined
+    its signals. Names captcha does not know are config.py's to report.
+    """
+    state = _state()
+    if state.get("reported_forms"):
+        return
+    state["reported_forms"] = True
+    named = [form for form in protected_forms() if form in KNOWN_FORMS]
+    missing = [form for form in named if not in_product(form)]
+    if not missing:
+        return
+    here = [form for form in KNOWN_FORMS if in_product(form)]
+    if len(missing) == len(named):
+        logger.error(
+            "captcha protects no form: CAPTCHA_PROTECTED_FORMS names %s, and "
+            "nothing in this product sends %s. %s",
+            ", ".join(missing),
+            ", ".join(f"{form}-submitting" for form in missing),
+            (
+                "The forms here it can protect are "
+                f"{', '.join(here)}: name them in CAPTCHA_PROTECTED_FORMS."
+                if here
+                else "This product has no form it can protect."
+            ),
+        )
+        return
+    logger.warning(
+        "CAPTCHA_PROTECTED_FORMS names %s, but nothing in this product sends "
+        "%s, so it is not checked. Its feature is not installed, or its "
+        "release is older than the one that sends the signal (see captcha's "
+        "README).",
+        ", ".join(missing),
+        ", ".join(f"{form}-submitting" for form in missing),
+    )
 
 
 def form_drawn_for(template: str | None = None) -> str | None:
