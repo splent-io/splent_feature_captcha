@@ -6,6 +6,7 @@ from splent_framework.services.service_locator import register_service
 from splent_io.splent_feature_captcha.services import (
     CaptchaService,
     accept_provider,
+    older_provider,
     script_markup,
     wanted_here,
     widget_markup,
@@ -48,14 +49,23 @@ def inject_context_vars(app):
     # nothing for a form the product left out of CAPTCHA_PROTECTED_FORMS,
     # whose answer would never be checked, so a third party's script is not
     # loaded for a widget nobody draws.
+    #
+    # A provider from before captcha checks its forms itself, whatever the
+    # setting says, so they draw its widget as its own helpers did.
     @pass_context
     def captcha_widget(context=None):
+        older = older_provider()
+        if older is not None:
+            return Markup(older().widget())
         if not wanted_here(getattr(context, "name", None)):
             return Markup("")
         return widget_markup()
 
     @pass_context
     def captcha_script(context=None):
+        older = older_provider()
+        if older is not None:
+            return Markup(older().script_tag())
         if not wanted_here(getattr(context, "name", None)):
             return Markup("")
         return script_markup()

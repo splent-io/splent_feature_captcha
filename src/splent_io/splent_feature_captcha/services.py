@@ -59,6 +59,11 @@ FORM_TEMPLATES = {
 #: override under another name, a macro).
 FORM_PAGES = {"signup": "signup", "contact": "contact", "careers": "careers"}
 
+#: The last releases of each provider that wired the forms on their own,
+#: before captcha existed. They register a class under CaptchaService that
+#: does not implement the interface.
+PROVIDERS_BEFORE_CAPTCHA = "captcha_image 0.1, cloudflare 0.2 or recaptcha 0.3"
+
 
 class CaptchaService(ABC):
     """What a captcha provider answers.
@@ -136,21 +141,76 @@ def accept_provider(app, provider) -> None:
         )
 
 
-def captcha_provider() -> type | None:
-    """The registered provider's class, or None when the product installs
-    captcha without one, which the log says once."""
+def _registered() -> type | None:
+    """Whatever is registered as CaptchaService, provider or not."""
     try:
         return get_service_class(current_app, SERVICE_NAME)
     except KeyError:
-        state = current_app.extensions.setdefault("splent_feature_captcha", {})
-        if not state.get("said_no_provider"):
-            state["said_no_provider"] = True
-            logger.error(
-                "captcha has no provider, so no form asks for an answer and "
-                "every submission goes through. Install one of recaptcha, "
-                "cloudflare and captcha_image."
-            )
         return None
+
+
+def _implements(registered) -> bool:
+    return isinstance(registered, type) and issubclass(registered, CaptchaService)
+
+
+def _state() -> dict:
+    return current_app.extensions.setdefault("splent_feature_captcha", {})
+
+
+def _say_once(key: str, level: int, message: str, *args) -> None:
+    state = _state()
+    if not state.get(key):
+        state[key] = True
+        logger.log(level, message, *args)
+
+
+def captcha_provider() -> type | None:
+    """The registered provider's class, or None when the product installs
+    captcha without one, or with a provider from before captcha (see
+    older_provider). The log says so once."""
+    registered = _registered()
+    if registered is None:
+        _say_once(
+            "said_no_provider",
+            logging.ERROR,
+            "captcha has no provider, so no form asks for an answer and "
+            "every submission goes through. Install one of recaptcha, "
+            "cloudflare and captcha_image.",
+        )
+        return None
+    if not _implements(registered):
+        older_provider()
+        return None
+    return registered
+
+
+def older_provider() -> type | None:
+    """The class a provider from before captcha registered as CaptchaService,
+    or None when there is none.
+
+    Such a provider (PROVIDERS_BEFORE_CAPTCHA) registered the name on its
+    own, without implementing the interface, and still connects its own
+    checks and fills its own slots. captcha leaves its forms to it: it asks
+    it nothing and draws nothing in the slots, so a form is not checked
+    twice nor drawn with two widgets. Only the template helpers draw its
+    widget, as its own helpers did. The log says once that the provider has
+    to be upgraded.
+    """
+    registered = _registered()
+    if registered is None or _implements(registered):
+        return None
+    _say_once(
+        "said_older_provider",
+        logging.ERROR,
+        "%s is registered as CaptchaService but does not subclass captcha's "
+        "CaptchaService: it is a provider from before captcha (%s or older), "
+        "which checks the forms it chose itself. captcha leaves every form to "
+        "it, and CAPTCHA_PROTECTED_FORMS changes nothing. Upgrade the provider "
+        "in the same change that adds captcha to the product.",
+        _class_name(registered),
+        PROVIDERS_BEFORE_CAPTCHA,
+    )
+    return registered
 
 
 def protected_forms() -> tuple[str, ...]:
@@ -189,7 +249,8 @@ def wanted_here(template: str | None = None) -> bool:
 
 
 def widget_markup() -> Markup:
-    """The provider's widget, or nothing without a provider."""
+    """The provider's widget, or nothing without a provider (or with one
+    from before captcha, which draws its own)."""
     provider = captcha_provider()
     if provider is None:
         return Markup("")
@@ -218,8 +279,9 @@ def check(form: str, posted, remoteip=None) -> bool | None:
     None for a form that is not checked, which lets it through without
     touching the provider, so an answer the visitor drew for another form
     stays answerable. False refuses the submission, unless the provider
-    verifies the answer in ``posted``. None as well without a provider,
-    which the log reports.
+    verifies the answer in ``posted``. None as well without a provider, and
+    with one from before captcha, which checks its forms itself. The log
+    reports both.
     """
     if not is_protected(form):
         return None

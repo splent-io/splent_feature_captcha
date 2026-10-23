@@ -150,6 +150,20 @@ In the product line's model the providers are an `alternative` group under
 `captcha`, so a product picks exactly one. Each provider declares
 `captcha` among its requirements.
 
+## Providers from before this feature
+
+Before this feature each provider registered `CaptchaService` itself, with
+a class of its own that does not subclass the interface, and checked the
+forms it chose: captcha_image 0.1, cloudflare 0.2 and recaptcha 0.3, and
+anything older. A product upgrades its provider in the same change that
+adds `captcha`.
+
+A product that adds `captcha` and keeps such a provider goes on as before:
+captcha asks it nothing, leaves the slots to it and has its template
+helpers draw its widget, as its own helpers did, so no form is checked
+twice, drawn with two widgets or answered with a 500. `CAPTCHA_PROTECTED_FORMS`
+changes nothing then, and the log says, once, which provider to upgrade.
+
 ## Without a provider
 
 A product that installs `captcha` without a provider protects nothing: no
@@ -165,7 +179,8 @@ splent feature:add splent_feature_captcha_image
 
 A provider imports `captcha` as it loads, so list `captcha` before it, or
 give the model a constraint such as `captcha_image => captcha`, which puts
-`captcha` first in the load order.
+`captcha` first in the load order. Add both in the same change, with a
+provider recent enough to register through captcha (see above).
 
 ## Develop
 
