@@ -2,17 +2,170 @@
 
 The `captcha` feature of a [SPLENT](https://splent.io) product line.
 
-A SPLENT feature is a Python package that a product composes with others:
-its models, routes, services, templates and hooks are registered when the
+The captcha every form of the product shares. It decides which forms ask for
+an answer, draws the widget in them and checks the answer on submit, once,
+for whichever provider the product installs:
+
+| Provider | What the visitor sees |
+|---|---|
+| `splent_feature_captcha_image` | An image of a few characters, drawn by the product itself, with no keys and no third party |
+| `splent_feature_recaptcha` | Google reCAPTCHA v2 |
+| `splent_feature_cloudflare` | Cloudflare Turnstile |
+
+A product installs `captcha` and one provider. The provider implements the
+`CaptchaService` interface and registers it, and does nothing else: it
+connects no signal, fills no slot and gives templates no helper. Before
+this feature each provider did all of that on its own, three times over,
+and the copies had already drifted apart (recaptcha and cloudflare never
+checked the sign-up, and only captcha_image let a product choose the forms).
+
+A SPLENT feature is a Python package that a product composes with others.
+Its models, routes, services, templates and hooks are registered when the
 product starts. What this feature provides and requires is listed in the
 `[tool.splent.contract]` section of `pyproject.toml`, which
 `splent feature:contract --write` keeps in sync with the source.
+
+## The forms it protects
+
+`CAPTCHA_PROTECTED_FORMS` names the forms that ask for an answer, by the
+name of their submitting signal. None of the features behind them is
+required: a form whose feature is not installed never sends its signal,
+and its check never runs.
+
+| Form | Its name | Where the widget is drawn | The check |
+|---|---|---|---|
+| Sign-up (`signup`) | `signup` | This feature fills the `signup.form_fields` slot | `signup-submitting` |
+| Login (`auth`) | `login` | This feature fills the `auth.login.form_fields` slot | `login-submitting` |
+| Reset link (`reset`) | `reset` | This feature fills the `reset.form_fields` slot | `reset-submitting` |
+| Contact (`contact`) | `contact` | The form calls `captcha_widget()` | `contact-submitting` |
+| Comments (`comments`) | `comment` | The form calls `captcha_widget()` | `comment-submitting` |
+| Careers (`careers`) | `careers` | The form calls `captcha_widget()` | `careers-submitting` |
+
+The default is the sign-up alone, the form bots fill in most.
+
+```toml
+[tool.splent.config]
+# The sign-up and the request for a reset link ask for an answer.
+CAPTCHA_PROTECTED_FORMS = ["signup", "reset"]
+```
+
+A check returns `False` unless the provider verifies the posted answer, and
+the form then refuses the submission. A form left out returns `None`, which
+lets the submission through without asking the provider anything, so an
+answer the visitor drew for another form stays answerable. Its widget is
+not drawn either.
+
+Each form needs a version of its feature that sends the signal and opens
+the slot:
+
+- signup 0.3.0 or later;
+- reset, from the release after 1.5.0;
+- the login, from an auth that sends `login-submitting` and opens
+  `auth.login.form_fields`, which no released auth does yet. Until then
+  naming `login` protects nothing.
+
+An older form draws no widget and goes through unchecked, with nothing in
+the log, since nothing is ever asked of this feature.
+
+Blank means the default, since a captcha installed to protect nothing is
+more likely a typo than a wish. A name the feature does not know is kept,
+and the log says so when the product starts.
+
+## Draw it on a form of your own
+
+A template calls the two helpers, and a check listens to the form's
+submitting signal.
+
+```html
+<form method="post">
+  ...
+  {% if captcha_widget is defined %}
+    {{ captcha_script() }}
+    {{ captcha_widget() }}
+  {% endif %}
+  <button type="submit">Send</button>
+</form>
+```
+
+Both helpers draw nothing for a form the product left out of
+`CAPTCHA_PROTECTED_FORMS`, so a third party's script is not loaded for a
+widget nobody answers. The comment thread sits on other features' pages (a
+post, a project), so the helpers tell it apart by the template that calls
+them, `comments/thread.html`. A form of the product's own draws the widget
+whatever the setting says.
+
+A route that checks the answer itself goes through the service locator, so
+it keeps working with every provider:
+
+```python
+from flask import request
+from splent_framework.services.service_locator import service_proxy
+
+captcha = service_proxy("CaptchaService")
+
+if not captcha.verify(captcha.token_from(request.form), request.remote_addr):
+    ...
+```
+
+## Write a provider
+
+A provider subclasses `CaptchaService`, names the field its widget posts the
+answer in and registers the class from its `init_feature`:
+
+```python
+from markupsafe import Markup
+from splent_io.splent_feature_captcha import CaptchaService, register_captcha_provider
+
+
+class MyCaptchaService(CaptchaService):
+    field_name = "my-captcha"
+
+    def widget(self):
+        return Markup('<input name="my-captcha" required>')
+
+    def verify(self, token, remoteip=None):
+        return token == "..."
+
+
+def init_feature(app):
+    register_captcha_provider(app, MyCaptchaService)
+```
+
+| Member | Required | What captcha does with it |
+|---|---|---|
+| `field_name` | Yes | Reads the answer from the posted form under this name (`token_from`) |
+| `widget()` | Yes | Draws it in the slot of a protected form and in `captcha_widget()` |
+| `verify(token, remoteip=None)` | Yes | Asks it on submit. False refuses the submission |
+| `script_tag()` | No, nothing by default | Draws it before the widget, and in `captcha_script()` |
+| `enabled()` | No, true by default | Nothing. It tells a route whether the provider has its keys |
+
+`register_captcha_provider` raises `TypeError` for a class that does not
+subclass `CaptchaService`, misses `widget` or `verify`, or names no
+`field_name`, and `RuntimeError` when another provider is registered
+already. The provider is registered under the generic `CaptchaService` name
+in the service locator, which this feature owns, so a refinement can still
+replace it with `refine_service`.
+
+In the product line's model the providers are an `alternative` group under
+`captcha`, so a product picks exactly one. Each provider declares
+`captcha` among its requirements.
+
+## Without a provider
+
+A product that installs `captcha` without a provider protects nothing: no
+widget is drawn and every submission goes through. The log says so, once,
+the first time a form asks.
 
 ## Use it in a product
 
 ```bash
 splent feature:add splent_feature_captcha
+splent feature:add splent_feature_captcha_image
 ```
+
+A provider imports `captcha` as it loads, so list `captcha` before it, or
+give the model a constraint such as `captcha_image => captcha`, which puts
+`captcha` first in the load order.
 
 ## Develop
 
@@ -20,6 +173,9 @@ splent feature:add splent_feature_captcha
 splent feature:test splent_feature_captcha
 splent feature:contract splent_feature_captcha
 ```
+
+The tests put a provider of their own in place of the product's, so they run
+in a product with any provider.
 
 ## Release
 

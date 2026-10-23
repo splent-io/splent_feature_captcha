@@ -1,27 +1,37 @@
+"""Template hooks for splent_feature_captcha.
+
+The widget in the slots of the forms that open one, whose answer the
+checks in signals.py read, unless the product left the form out of
+CAPTCHA_PROTECTED_FORMS:
+
+- signup.form_fields: the sign-up page.
+- reset.form_fields: the page that asks for a reset link.
+- auth.login.form_fields: the login page.
+
+The contact, comment and careers forms draw it themselves through
+captcha_widget(). A slot whose form is not installed is never rendered.
 """
-Template hooks for splent_feature_captcha.
 
-Register hooks here to inject HTML into the product's layout slots.
-Only register layout.scripts if this feature has compiled frontend assets.
+from splent_framework.hooks.template_hooks import register_template_hook
+from splent_io.splent_feature_captcha.services import draw
 
-Examples:
+# Late in each slot, so the check sits last, right above the button, after
+# any field another feature adds.
+ORDER = 900
 
-    from splent_framework.hooks.template_hooks import register_template_hook
-    from flask import render_template, url_for
 
-    # Inject a sidebar fragment
-    def my_sidebar():
-        return render_template("hooks/sidebar_items.html")
+def signup_captcha():
+    return draw("signup")
 
-    register_template_hook("layout.authenticated_sidebar", my_sidebar)
 
-    # Inject the compiled JS bundle (only if assets/dist/ exists)
-    def captcha_scripts():
-        return (
-            '<script src="'
-            + url_for("captcha.assets", subfolder="dist", filename="splent_feature_captcha.bundle.js")
-            + '"></script>'
-        )
+def reset_captcha():
+    return draw("reset")
 
-    register_template_hook("layout.scripts", captcha_scripts)
-"""
+
+def login_captcha():
+    return draw("login")
+
+
+register_template_hook("signup.form_fields", signup_captcha, order=ORDER)
+register_template_hook("reset.form_fields", reset_captcha, order=ORDER)
+register_template_hook("auth.login.form_fields", login_captcha, order=ORDER)
