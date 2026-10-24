@@ -85,3 +85,13 @@ routes    = true
 # named here the product does not have, and when that leaves none, says
 # captcha protects nothing.
 CAPTCHA_PROTECTED_FORMS = ["signup"]
+
+# ── Parameters ────────────────────────────────────────────────────────────────
+# The type and limits of each key above, which product:validate checks a
+# product's value against and the framework (1.22.0 and later) resolves at
+# boot: default < product < environment, a form captcha does not check
+# refusing the start instead of being logged. An older framework ignores it.
+# derivation: the product decides it with its features, and an environment
+# that changes it is reported as drift. uvl: a feature model may select it.
+[tool.splent.config_schema]
+CAPTCHA_PROTECTED_FORMS = { type = "list", choices = ["signup", "login", "reset", "contact", "comment", "careers"], bind = "derivation", uvl = true, label = "Protected forms", help = "The forms whose submissions are checked, by the name of their signal" }
