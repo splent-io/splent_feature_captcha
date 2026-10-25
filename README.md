@@ -6,11 +6,15 @@ The captcha every form of the product shares. It decides which forms ask for
 an answer, draws the widget in them and checks the answer on submit, once,
 for whichever provider the product installs:
 
-| Provider | What the visitor sees |
-|---|---|
-| `splent_feature_captcha_image` | An image of a few characters, drawn by the product itself, with no keys and no third party, or a few digits read out for whoever cannot see it |
-| `splent_feature_recaptcha` | Google reCAPTCHA v2 |
-| `splent_feature_cloudflare` | Cloudflare Turnstile |
+| Provider | What the visitor sees | Its settings |
+|---|---|---|
+| `splent_feature_captcha_image` | An image of a few characters, drawn by the product itself, with no keys and no third party, or a few digits read out for whoever cannot see it. It works offline | No keys. `CAPTCHA_IMAGE_MAX_AGE`, `CAPTCHA_IMAGE_MAX_IMAGES`, `CAPTCHA_IMAGE_WINDOW_SECONDS` and `CAPTCHA_IMAGE_ALTERNATIVE` tune it |
+| `splent_feature_recaptcha` | Google reCAPTCHA v2 | `RECAPTCHA_SITE_KEY`, `RECAPTCHA_SECRET_KEY`, or the panel's `/admin/captcha` |
+| `splent_feature_cloudflare` | Cloudflare Turnstile | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, or the panel's `/admin/captcha` |
+
+The keys recaptcha and cloudflare default to are the providers' test keys,
+which always pass, so development works with no setup and a live site sets
+its own pair.
 
 A product installs `captcha` and one provider. The provider implements the
 `CaptchaService` interface and registers it, and does nothing else: it
@@ -84,6 +88,17 @@ every feature has loaded:
 
 Blank means the default, since a captcha installed to protect nothing is
 more likely a typo than a wish.
+
+`CAPTCHA_PROTECTED_FORMS` is a typed parameter (`[tool.splent.config_schema]`):
+a list whose items are among `signup`, `login`, `reset`, `contact`,
+`comment` and `careers`, decided when the product is derived (`derivation`
+bind), and marked `uvl = true`, so a line can model its values. openhubs_spl
+gives `captcha` an or-group of nodes for the forms the line has,
+`captcha_on_signup`, `captcha_on_login` and `captcha_on_reset`, which
+`product:validate` selects from the product's value, with
+`captcha_on_signup => signup` and `captcha_on_reset => reset`: a product that
+protects a form it does not have does not validate. The line has no
+feature for contact, comments or careers, so it has no node for them.
 
 ## Draw it on a form of your own
 
