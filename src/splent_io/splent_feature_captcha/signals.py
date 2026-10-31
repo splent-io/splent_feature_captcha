@@ -1,8 +1,8 @@
 """Anti-spam: check the captcha on the forms that ask for one.
 
-Listens to the ``*-submitting`` signals of signup, auth's login, reset,
-contact, comments and careers, once for whichever provider the product
-installs. There is NO hard dependency on any of them: a signal whose
+Listens to the ``*-submitting`` signal of every form in KNOWN_FORMS
+(signup, auth's login, reset, contact, comments and careers), once for
+whichever provider the product installs. There is NO hard dependency on any of them: a signal whose
 producer is not installed is never defined and its handler simply never
 runs.
 
@@ -15,34 +15,20 @@ the posted answer.
 
 from splent_framework.signals.signal_utils import connect_signal
 
-from splent_io.splent_feature_captcha.services import check
+from splent_io.splent_feature_captcha.services import KNOWN_FORMS, check
 
 
-@connect_signal("signup-submitting", "splent_feature_captcha")
-def check_signup(sender, form=None, remoteip=None, **kwargs):
-    return check("signup", form, remoteip)
+def _listener(name: str):
+    def listener(sender, form=None, remoteip=None, **kwargs):
+        return check(name, form, remoteip)
+
+    listener.__name__ = listener.__qualname__ = f"check_{name}"
+    return listener
 
 
-@connect_signal("login-submitting", "splent_feature_captcha")
-def check_login(sender, form=None, remoteip=None, **kwargs):
-    return check("login", form, remoteip)
-
-
-@connect_signal("reset-submitting", "splent_feature_captcha")
-def check_reset(sender, form=None, remoteip=None, **kwargs):
-    return check("reset", form, remoteip)
-
-
-@connect_signal("contact-submitting", "splent_feature_captcha")
-def check_contact(sender, form=None, remoteip=None, **kwargs):
-    return check("contact", form, remoteip)
-
-
-@connect_signal("comment-submitting", "splent_feature_captcha")
-def check_comment(sender, form=None, remoteip=None, **kwargs):
-    return check("comment", form, remoteip)
-
-
-@connect_signal("careers-submitting", "splent_feature_captcha")
-def check_careers(sender, form=None, remoteip=None, **kwargs):
-    return check("careers", form, remoteip)
+# One listener per form captcha knows (check_signup, check_login...), kept
+# here so the signal's weak reference to it lives as long as the module.
+for _name in KNOWN_FORMS:
+    globals()[f"check_{_name}"] = connect_signal(
+        f"{_name}-submitting", "splent_feature_captcha"
+    )(_listener(_name))
