@@ -17,7 +17,7 @@ import inspect
 import logging
 from abc import ABC, abstractmethod
 
-from flask import current_app, request
+from flask import current_app
 from markupsafe import Markup
 
 from splent_framework.services.service_locator import (
@@ -281,24 +281,28 @@ def report_forms() -> None:
     )
 
 
-def form_drawn_for(template: str | None = None) -> str | None:
+def form_drawn_for(
+    template: str | None = None, blueprint: str | None = None
+) -> str | None:
     """The form a widget is drawn for, or None for one captcha does not
     know (a form of the product's own).
 
-    Asked of the template that draws it first, then of the page.
+    Asked of the template that draws it first, then of the page, by the
+    ``blueprint`` that serves it.
     """
     form = FORM_TEMPLATES.get((template or "").partition("/")[0])
-    return form or FORM_PAGES.get(request.blueprint or "")
+    return form or FORM_PAGES.get(blueprint or "")
 
 
-def wanted_here(template: str | None = None) -> bool:
+def wanted_here(template: str | None = None, blueprint: str | None = None) -> bool:
     """False for a form the product left out of CAPTCHA_PROTECTED_FORMS,
     whose answer would never be checked. True for any other, a form of the
     product's own included.
 
-    ``template`` is the name of the template that draws the widget.
+    ``template`` is the name of the template that draws the widget, and
+    ``blueprint`` the one that serves its page.
     """
-    form = form_drawn_for(template)
+    form = form_drawn_for(template, blueprint)
     return form is None or is_protected(form)
 
 

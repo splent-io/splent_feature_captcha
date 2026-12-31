@@ -1,3 +1,4 @@
+from flask import request
 from jinja2 import pass_context
 from markupsafe import Markup
 from splent_framework.blueprints.base_blueprint import create_blueprint
@@ -44,6 +45,11 @@ def init_feature(app):
     app.before_request(report_forms)
 
 
+def _page_blueprint() -> str | None:
+    """The blueprint of the page being answered, None outside a request."""
+    return request.blueprint if request else None
+
+
 def inject_context_vars(app):
     # The captcha helpers for the forms that draw the widget themselves, the
     # same whichever provider is installed:
@@ -62,7 +68,7 @@ def inject_context_vars(app):
         older = older_provider()
         if older is not None:
             return Markup(older().widget())
-        if not wanted_here(getattr(context, "name", None)):
+        if not wanted_here(getattr(context, "name", None), _page_blueprint()):
             return Markup("")
         return widget_markup()
 
@@ -71,7 +77,7 @@ def inject_context_vars(app):
         older = older_provider()
         if older is not None:
             return Markup(older().script_tag())
-        if not wanted_here(getattr(context, "name", None)):
+        if not wanted_here(getattr(context, "name", None), _page_blueprint()):
             return Markup("")
         return script_markup()
 
